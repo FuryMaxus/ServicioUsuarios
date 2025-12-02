@@ -1,4 +1,5 @@
 package com.ecoMarket.ServicioUsuarios.Service;
+import com.ecoMarket.ServicioUsuarios.DTO.UserProfileDTO;
 import com.ecoMarket.ServicioUsuarios.Model.Usuario;
 import com.ecoMarket.ServicioUsuarios.Repository.UsuarioRepository;
 import jakarta.transaction.Transactional;
@@ -49,4 +50,30 @@ public class UsuarioService implements UserDetailsService {
                 user.getPassword(),
                 List.of(new SimpleGrantedAuthority(user.getRol().name())));
     }
+
+    @Transactional
+    public UserProfileDTO updateProfile(String authenticatedEmail, UserProfileDTO updateDto) throws Exception {
+        Usuario usuario = findByEmail(authenticatedEmail);
+
+        if (updateDto.getName() != null && !updateDto.getName().trim().isEmpty()){
+            usuario.setName(updateDto.getName());
+        }
+
+        if (updateDto.getAddress() != null){
+            usuario.setAddress(updateDto.getAddress());
+        }
+        Usuario usuarioActualizado = usuarioRepository.save(usuario);
+
+        return mapToUserProfileDTO(usuarioActualizado);
+    }
+    private UserProfileDTO mapToUserProfileDTO(Usuario usuario) {
+        UserProfileDTO dto = new UserProfileDTO();
+        dto.setName(usuario.getName());
+        dto.setEmail(usuario.getEmail());
+        dto.setAddress(usuario.getAddress());
+
+        return dto;
+    }
+
+
 }
