@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.apache.coyote.Response;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -135,5 +136,32 @@ public class UsuarioController {
         } catch (Exception e) {
             return ResponseEntity.notFound().build();
         }
+
     }
+
+    @PutMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Actualizar mi perfil", security = @SecurityRequirement(name = "bearer-jwt"))
+            @ApiResponses(value = {
+                    @ApiResponse(responseCode = "200", description = "Perfil actualizado exitosamente",
+                    content = @Content(mediaType = "application/json",
+                    schema = @Schema(implementation = UserProfileDTO.class))),
+                    @ApiResponse(responseCode = "400", description = "Datos de entrada inválidos",
+                    content = @Content(schema = @Schema(hidden = true)))
+            })
+    public ResponseEntity<UserProfileDTO> actualizarMiPerfil(
+            @RequestBody UserProfileDTO updateProfileDto) {
+
+        String emailAutenticado = SecurityContextHolder.getContext().getAuthentication().getName();
+
+        try {
+            UserProfileDTO updateDto = usuarioService.updateProfile(emailAutenticado, updateProfileDto);
+
+            return  ResponseEntity.ok(updateDto);
+        } catch (Exception e){
+            System.err.println(("Error al actualizar perfil: " + e.getMessage()));
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
 }
