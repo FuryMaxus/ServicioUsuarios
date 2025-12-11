@@ -85,17 +85,23 @@ public class AuthController {
                     )
             )
             @RequestBody RegistroConRolDTO registro) {
-        if (usuarioService.existsByUsername(registro.getUsername())) {
-            return ResponseEntity.badRequest().body("El usuario ya existe");
+
+        if (usuarioService.existsByEmail(registro.getCorreo())) {
+            return ResponseEntity.badRequest().body("El correo ya está registrado");
+        }
+        try {
+            Usuario usuario = new Usuario();
+            usuario.setName(registro.getUsername());
+            usuario.setPassword(registro.getPassword());
+            usuario.setEmail(registro.getCorreo());
+            usuario.setRol(registro.getRol());
+            usuario.setAddress(registro.getAddress());
+            Usuario saved = usuarioService.save(usuario);
+            return ResponseEntity.status(HttpStatus.CREATED).body("Usuario creado exitosamente con rol: " + saved.getRol());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error al crear usuario: " + e.getMessage());
         }
 
-        Usuario usuario = new Usuario();
-        usuario.setName(registro.getUsername());
-        usuario.setPassword(registro.getPassword());
-        usuario.setEmail(registro.getCorreo());
-        usuario.setRol(registro.getRol());
-        Usuario saved = usuarioService.save(usuario);
-        return ResponseEntity.ok("Usuario creado con rol: " + saved.getRol());
     }
 
     @PostMapping("/ingreso")

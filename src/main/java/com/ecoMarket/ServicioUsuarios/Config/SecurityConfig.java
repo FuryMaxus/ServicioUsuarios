@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -17,6 +18,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
 
@@ -37,10 +39,9 @@ public class SecurityConfig {
                                 "/doc/**",
                                 "/favicon.ico"
                         ).permitAll()
+                        .requestMatchers("/api/v1/auth/registro/admin").hasAuthority("ROL_ADMIN")
                         .requestMatchers("/api/v1/auth/**").permitAll()
-                        .requestMatchers("/api/v1/usuarios/me").authenticated()
-                        .requestMatchers("/api/v1/usuarios/admin/{user}").hasAnyAuthority("ROL_ADMIN")
-                        .requestMatchers("/api/v1/usuarios/**").hasAnyAuthority("ROL_ADMIN", "ROL_TRABAJADOR")
+                        .requestMatchers("/api/v1/usuarios/**").authenticated()
                         .anyRequest().authenticated()
 
                 )

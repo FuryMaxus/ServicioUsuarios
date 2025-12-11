@@ -1,4 +1,5 @@
 package com.ecoMarket.ServicioUsuarios.Service;
+import com.ecoMarket.ServicioUsuarios.DTO.PasswordChangeDTO;
 import com.ecoMarket.ServicioUsuarios.DTO.UserProfileDTO;
 import com.ecoMarket.ServicioUsuarios.Model.Usuario;
 import com.ecoMarket.ServicioUsuarios.Repository.UsuarioRepository;
@@ -12,6 +13,7 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import java.util.List;
+import java.util.NoSuchElementException;
 
 @Service
 @Transactional
@@ -25,7 +27,12 @@ public class UsuarioService implements UserDetailsService {
     public List<Usuario> findAll(){ return usuarioRepository.findAll(); }
 
     public Usuario findByEmail(String email){
-        return usuarioRepository.findByEmail(email).get();
+        return usuarioRepository.findByEmail(email).
+                orElseThrow(() -> new NoSuchElementException("Usuario no encontrado con email: " + email));
+    }
+
+    public boolean existsByEmail(String email) {
+        return usuarioRepository.existsByEmail(email);
     }
 
     public void deleteByUsername(String user){usuarioRepository.deleteByEmail(user);}
@@ -66,6 +73,27 @@ public class UsuarioService implements UserDetailsService {
 
         return mapToUserProfileDTO(usuarioActualizado);
     }
+
+    public void changeUserPassword(String email, PasswordChangeDTO dto) {
+        Usuario usuario = findByEmail(email);
+
+        if (!passwordEncoder.matches(dto.getCurrentPassword(), usuario.getPassword())) {
+            throw new IllegalArgumentException("La contraseña actual es incorrecta");
+        }
+
+        usuario.setPassword(passwordEncoder.encode(dto.getNewPassword()));
+        usuarioRepository.save(usuario);
+    }
+
+    public void adminResetPassword(String targetEmail, String newPassword) {
+        Usuario usuario = findByEmail(targetEmail);
+
+        usuario.setPassword(passwordEncoder.encode(newPassword));
+        usuarioRepository.save(usuario);
+    }
+
+
+
     private UserProfileDTO mapToUserProfileDTO(Usuario usuario) {
         UserProfileDTO dto = new UserProfileDTO();
         dto.setName(usuario.getName());

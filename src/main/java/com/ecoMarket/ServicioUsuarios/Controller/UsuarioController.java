@@ -1,5 +1,6 @@
 package com.ecoMarket.ServicioUsuarios.Controller;
 
+import com.ecoMarket.ServicioUsuarios.DTO.PasswordChangeDTO;
 import com.ecoMarket.ServicioUsuarios.DTO.UserProfileDTO;
 import com.ecoMarket.ServicioUsuarios.Model.Usuario;
 import com.ecoMarket.ServicioUsuarios.Service.UsuarioService;
@@ -29,56 +30,19 @@ public class UsuarioController {
     @Autowired
     private UsuarioService usuarioService;
 
-    @PreAuthorize("hasAnyAuthority('ROL_ADMIN', 'ROL_TRABAJADOR')")
+    @PreAuthorize("hasAnyAuthority('ROL_ADMIN')")
     @GetMapping
-    @Operation(
-            summary = "Obtener todos los usuarios",
-            description = "Requiere rol ROL_ADMIN o ROL_TRABAJADOR, Lista todos los usuarios del sistema",
-            security =@SecurityRequirement(name = "bearer-jwt")
-    )
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200",
-                    description = "Usuarios listados exitosamente",
-                    content = @Content(mediaType = "application/json",
-                            array = @ArraySchema
-                                    (schema = @Schema(implementation = Usuario.class))
-                            )
-            ),
-            @ApiResponse(responseCode = "204", description = "No se encontraron Usuarios",
-                    content = @Content(schema = @Schema(hidden = true))
-            )
-    })
+    @Operation(summary = "Obtener todos los usuarios", security = @SecurityRequirement(name = "bearer-jwt"))
     public ResponseEntity<List<Usuario>> listar() {
         List<Usuario> usuarios = usuarioService.findAll();
-        if(usuarios.isEmpty()) {
-            return ResponseEntity.noContent().build();
-        }
         return ResponseEntity.ok(usuarios);
     }
 
 
-    @PreAuthorize("hasAnyAuthority('ROL_ADMIN', 'ROL_TRABAJADOR')")
+    @PreAuthorize("hasAnyAuthority('ROL_ADMIN')")
     @GetMapping("/{username}")
-    @Operation(
-            summary = "Obtener un usuario por su nombre de usuario",
-            description = "Requiere rol ROL_ADMIN o ROL_TRABAJADOR",
-            security = @SecurityRequirement(name = "bearer-jwt")
-    )
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Usuario encontrado",
-                    content = @Content(mediaType = "application/json",
-                            schema = @Schema(implementation = Usuario.class))),
-            @ApiResponse(responseCode = "404", description = "Usuario no encontrado",
-                    content = @Content(schema = @Schema(hidden = true)))
-    })
-    public ResponseEntity<Usuario> obtenerPorUsername(
-            @Parameter(
-                    name = "username",
-                    description = "Nombre de usuario a buscar",
-                    required = true,
-                    example = "pedro.perez"
-            )
-            @PathVariable String username) {
+    @Operation(summary = "Obtener usuario por username/email", security = @SecurityRequirement(name = "bearer-jwt"))
+    public ResponseEntity<Usuario> obtenerPorUsername(@PathVariable String username) {
         try {
             Usuario usuario = usuarioService.findByEmail(username);
             return ResponseEntity.ok(usuario);
@@ -87,29 +51,81 @@ public class UsuarioController {
         }
     }
 
+    @GetMapping("/me")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Obtener mi propio perfil", security = @SecurityRequirement(name = "bearer-jwt"))
+    public ResponseEntity<UserProfileDTO> obtenerMiPerfil() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            Usuario usuario = usuarioService.findByEmail(email);
+            UserProfileDTO dto = new UserProfileDTO();
+            dto.setName(usuario.getName());
+            dto.setEmail(usuario.getEmail());
+            dto.setAddress(usuario.getAddress());
+            return ResponseEntity.ok(dto);
+        } catch (Exception e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
 
-    @PreAuthorize("hasAnyAuthority('ROL_ADMIN')")
-    @DeleteMapping("/admin/{user}")
-    @Operation(summary = "Eliminar usuario",description = "solo para ROL_ADMIN",security =@SecurityRequirement(name = "bearer-jwt"))
+    @PutMapping("/{username}")
+    @PreAuthorize("#username == authentication.name or hasAuthority('ROL_ADMIN')")
+    @Operation(
+            summary = "Actualizar perfil (Usuario o Admin)",
+            description = "Actualiza nombre y dirección. El usuario puede editarse a sí mismo, o un Admin puede editar a cualquiera.",
+            security = @SecurityRequirement(name = "bearer-jwt")
+    )
     @ApiResponses(value = {
-            @ApiResponse(responseCode = "204",
-                    description = "Usuario eliminado exitosamente",
-                    content = @Content(schema = @Schema(hidden = true))
-            ),
-            @ApiResponse(responseCode = "404",
-                    description = "No se encontro el Usuario",
-                    content = @Content(schema = @Schema(hidden = true))
-            )
+            @ApiResponse(responseCode = "200", description = "Actualizado correctamente"),
+            @ApiResponse(responseCode = "403", description = "No tienes permiso para editar este perfil"),
+            @ApiResponse(responseCode = "404", description = "Usuario no encontrado")
     })
-    public ResponseEntity<?> eliminar(
-            @Parameter(
-                    name = "user",
-                    description = "Nombre de usuario",
-                    required = true,
-                    example = "pedro.perez",
-                    schema = @Schema(type = "String")
-            )
-            @PathVariable("user") String user){
+    public ResponseEntity<UserProfileDTO> actualizarPerfil(
+            @Parameter(description = "Email/Username del usuario a editar")
+            @PathVariable("username") String username,
+            @RequestBody UserProfileDTO updateProfileDto) {
+        try {
+
+            UserProfileDTO updateDto = usuarioService.updateProfile(username, updateProfileDto);
+            return ResponseEntity.ok(updateDto);
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    @PutMapping("/me/password")
+    @PreAuthorize("isAuthenticated()")
+    @Operation(summary = "Cambiar mi contraseña (Usuario)", description = "Requiere contraseña actual.", security = @SecurityRequirement(name = "bearer-jwt"))
+    public ResponseEntity<?> cambiarMiPassword(@RequestBody PasswordChangeDTO passwordDTO) {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            usuarioService.changeUserPassword(email, passwordDTO);
+            return ResponseEntity.ok("Contraseña actualizada exitosamente");
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @PutMapping("/{username}/admin-password")
+    @PreAuthorize("hasAuthority('ROL_ADMIN')")
+    @Operation(summary = "Resetear contraseña (Admin)", description = "Fuerza una nueva contraseña sin saber la anterior.", security = @SecurityRequirement(name = "bearer-jwt"))
+    public ResponseEntity<?> resetearPasswordAdmin(
+            @PathVariable("username") String username,
+            @RequestBody PasswordChangeDTO passwordDTO) {
+        try {
+            usuarioService.adminResetPassword(username, passwordDTO.getNewPassword());
+            return ResponseEntity.ok("Contraseña reseteada por Administración");
+        } catch (Exception e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
+
+    @PreAuthorize("hasAuthority('ROL_ADMIN')")
+    @DeleteMapping("/admin/{user}")
+    @Operation(summary = "Eliminar usuario", security = @SecurityRequirement(name = "bearer-jwt"))
+    public ResponseEntity<?> eliminar(@PathVariable("user") String user){
         try{
             usuarioService.deleteByUsername(user);
             return ResponseEntity.noContent().build();
@@ -117,51 +133,4 @@ public class UsuarioController {
             return ResponseEntity.notFound().build();
         }
     }
-
-    @GetMapping("/me")
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Obtener mi perfil", security = @SecurityRequirement(name = "bearer-jwt"))
-    public ResponseEntity<UserProfileDTO> obtenerMiPerfil() {
-        String emailAutenticado = SecurityContextHolder.getContext().getAuthentication().getName();
-
-        try {
-            Usuario usuario = usuarioService.findByEmail(emailAutenticado);
-
-            UserProfileDTO dto = new UserProfileDTO();
-            dto.setName(usuario.getName());
-            dto.setEmail(usuario.getEmail());
-            dto.setAddress(usuario.getAddress());
-            return ResponseEntity.ok(dto);
-
-        } catch (Exception e) {
-            return ResponseEntity.notFound().build();
-        }
-
-    }
-
-    @PutMapping("/me")
-    @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Actualizar mi perfil", security = @SecurityRequirement(name = "bearer-jwt"))
-            @ApiResponses(value = {
-                    @ApiResponse(responseCode = "200", description = "Perfil actualizado exitosamente",
-                    content = @Content(mediaType = "application/json",
-                    schema = @Schema(implementation = UserProfileDTO.class))),
-                    @ApiResponse(responseCode = "400", description = "Datos de entrada inválidos",
-                    content = @Content(schema = @Schema(hidden = true)))
-            })
-    public ResponseEntity<UserProfileDTO> actualizarMiPerfil(
-            @RequestBody UserProfileDTO updateProfileDto) {
-
-        String emailAutenticado = SecurityContextHolder.getContext().getAuthentication().getName();
-
-        try {
-            UserProfileDTO updateDto = usuarioService.updateProfile(emailAutenticado, updateProfileDto);
-
-            return  ResponseEntity.ok(updateDto);
-        } catch (Exception e){
-            System.err.println(("Error al actualizar perfil: " + e.getMessage()));
-            return ResponseEntity.badRequest().build();
-        }
-    }
-
 }

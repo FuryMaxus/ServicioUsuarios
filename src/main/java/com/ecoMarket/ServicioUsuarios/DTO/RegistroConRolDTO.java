@@ -16,4 +16,6 @@ public class RegistroConRolDTO {
 
     @Schema(example = "ROL_TRABAJADOR", description = "roles: ROL_CLIENTE,ROL_TRABAJADOR,ROL_ADMIN")
     private Rol rol;
+    @Schema(example = "direccion", description = "direccion del usuario")
+    private String address;
 }
